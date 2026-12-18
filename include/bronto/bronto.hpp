@@ -656,6 +656,74 @@ template <int&... ExplicitArgumentBarrier, typename T, typename R,
                                        int>::type = 0>
 R eval(T value, R&& tag);
 
+namespace internal {
+
+template <typename T, typename U>
+struct is_same {
+  enum : bool { value = false };
+};
+
+template <typename T>
+struct is_same<T, T> {
+  enum : bool { value = true };
+};
+
+// Whether `T` is a string-like or character-pointer type whose code units are
+// `char`.
+template <typename T, typename = void>
+struct is_char_string {
+  enum : bool { value = false };
+};
+
+template <typename T>
+struct is_char_string<T, typename enable_if<is_same<typename code_unit<T>::type,
+                                                    char>::value>::type> {
+  enum : bool { value = true };
+};
+
+}  // namespace internal
+
+// `bronto::rename`:
+//
+// In a replacement, `bronto::rename(declaration, f)` renames the declaration
+// matched by the rule, by applying the invocable `f` to the declaration's name.
+//
+// `declaration` names the declaration of the replacement standing in for the
+// matched declaration. It must be written as the plain name of that
+// declaration. For example,
+//
+// ```
+// constexpr std::string MakeSnakeCase(std::string_view name) { ... }
+// struct SnakeCaseAllFields : bronto::rewrite_field {
+//   BRONTO_BEFORE()
+//   void before() { int field; }
+//
+//   BRONTO_AFTER()
+//   void after() {
+//     int field;
+//     bronto::rename(field, MakeSnakeCase);
+//   }
+// };
+// ```
+//
+// `f` must be constexpr-invocable with a `char const*` and return a string of
+// `char`. That means a `char` pointer or a type with constexpr `data()` and
+// `size()` over `char`, such as `std::string_view` in C++17 or `std::string` in
+// C++20. The parameters and template parameters of the replacement function may
+// appear in `f` or in its arguments, and the values matched at the rewrite site
+// are substituted before evaluation.
+//
+// `bronto::rename` may only appear in a function annotated with
+// `BRONTO_AFTER()`, and must be written as a statement of its own directly in
+// the function body. It is never part of the rewritten code. A declaration may
+// only be passed to `bronto::rename` at most once.
+template <typename T, typename F,
+          typename internal::enable_if<
+              internal::is_char_string<decltype(internal::declval<F&>()(
+                  internal::declval<char const*>()))>::value,
+              int>::type = 0>
+void rename(T& declaration, F&& f);
+
 #endif  // __cplusplus >= 201103L
 
 }  // namespace bronto
